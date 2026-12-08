@@ -1,0 +1,47 @@
+# Automation 1 of 2: nightly sweep. Droid judges every TODO and branch,
+# then hands the ledger to "Santa's Ledger" (santas-ledger.yml).
+name: Elf Sweep
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # 06:00 UTC nightly (10 p.m. Pacific)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history + all branches for blame and staleness
+          persist-credentials: false
+
+      - name: Gather facts (TODOs + branches)
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
+          STALE_DAYS: "14"
+        run: python3 scripts/gather_facts.py
+
+      - name: Install Droid CLI
+        run: |
+          curl -fsSL https://app.factory.ai/cli | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Droid judges naughty or nice (read-only)
+        env:
+          FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}
+        run: |
+          droid exec -o json -f .github/droid/judge.md > droid-out.json
+          python3 scripts/extract_json.py droid-out.json ledger.json
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ledger
+          path: |
+            ledger.json
+            facts.json
+          retention-days: 7

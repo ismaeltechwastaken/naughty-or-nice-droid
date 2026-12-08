@@ -1,0 +1,69 @@
+# Automation 2 of 2: chained off "Elf Sweep". Droid turns the ledger into a
+# festive morning digest and delivers it as a GitHub issue (and Slack, if configured).
+name: Santa's Ledger
+
+on:
+  workflow_run:
+    workflows: ["Elf Sweep"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+jobs:
+  deliver:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/droid
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: ledger
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Install Droid CLI
+        run: |
+          curl -fsSL https://app.factory.ai/cli | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Droid writes the Naughty or Nice List (read-only)
+        env:
+          FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}
+        run: |
+          droid exec -f .github/droid/scroll.md > digest.md
+          test -s digest.md
+          {
+            cat digest.md
+            echo
+            echo "---"
+            echo "_Chained run: [Elf Sweep](${{ github.event.workflow_run.html_url }}) → [Santa's Ledger](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})_"
+          } > body.md
+          cat body.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post to the Naughty or Nice issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh label create naughty-or-nice --color B91C1C --description "Nightly Droid sweep" --force
+          title="🎅 Naughty or Nice List — $(date -u +%Y-%m-%d)"
+          for n in $(gh issue list --label naughty-or-nice --state open --json number -q '.[].number'); do
+            gh issue close "$n" --comment "Superseded by tonight's list."
+          done
+          gh issue create --title "$title" --label naughty-or-nice --body-file body.md
+
+      - name: Post to Slack (optional)
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        if: env.SLACK_WEBHOOK_URL != ''
+        run: |
+          jq -n --rawfile text body.md '{text: $text}' |
+            curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL"
