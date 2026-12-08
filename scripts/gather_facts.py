@@ -28,7 +28,7 @@ def days_ago(ts):
 
 def todos():
     found = []
-    out = git("grep", "-n", "-I", "-E", MARKERS, "--", ".", *EXCLUDE)
+    out = git("grep", "-n", "-I", "-w", "-E", "TODO|FIXME|HACK|XXX", "--", ".", *EXCLUDE)
     for line in out.splitlines()[:MAX_TODOS]:
         path, lineno, text = line.split(":", 2)
         blame = git("blame", "-L", f"{lineno},{lineno}", "--porcelain", "--", path)
