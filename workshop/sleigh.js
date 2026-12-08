@@ -35,3 +35,6 @@ export function loadSack(gifts, capacityKg) {
 export function eta(distance, speed) {
   return distance / speed;
 }
+
+// TODO: reindeer games leaderboard
+export const games = [];
