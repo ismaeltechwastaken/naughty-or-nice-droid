@@ -20,6 +20,15 @@ jobs:
           fetch-depth: 0 # full history + all branches for blame and staleness
           persist-credentials: false
 
+      - name: Check for Factory API key
+        env:
+          FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}
+        run: |
+          if [ -z "$FACTORY_API_KEY" ]; then
+            echo "::error::Add a FACTORY_API_KEY repository secret (https://app.factory.ai/settings/api-keys)"
+            exit 1
+          fi
+
       - name: Gather facts (TODOs + branches)
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch || 'main' }}
